@@ -1965,12 +1965,12 @@ def verify_order():
                     "items": [
                         {
                             "name": row[0],
-                            "unit_price": row[1],
-                            "quantity": row[2]
+                            "unit_price": float(row[1] or 0),
+                            "quantity": int(row[2] or 0)
                         }
                         for row in item_rows
                     ],
-                    "total": sum((row[1] or 0) * (row[2] or 0) for row in item_rows)
+                    "total": sum(float(row[1] or 0) * int(row[2] or 0) for row in item_rows)
                 }
 
         conn.commit()
@@ -2097,12 +2097,12 @@ def verify_order_code():
                     "items": [
                         {
                             "name": row[0],
-                            "unit_price": row[1],
-                            "quantity": row[2]
+                            "unit_price": float(row[1] or 0),
+                            "quantity": int(row[2] or 0)
                         }
                         for row in item_rows
                     ],
-                    "total": sum((row[1] or 0) * (row[2] or 0) for row in item_rows)
+                    "total": sum(float(row[1] or 0) * int(row[2] or 0) for row in item_rows)
                 }
 
         conn.commit()
