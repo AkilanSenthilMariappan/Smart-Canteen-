@@ -811,6 +811,7 @@
         document.querySelector('meta[name="csrf-token"]')?.content;
 
     let scannerBusy = false;
+    let pickupCodeBusy = false;
     let lastScannedText = "";
     let lastScannedAt = 0;
 
@@ -831,14 +832,119 @@
     }
 
     function showCollectedOrder(result, method) {
-        const lines = (result.items || []).map(item =>
-            `• ${item.name} × ${item.quantity}`
-        );
-        const itemText = lines.length ? lines.join("\n") : "Order items unavailable";
-        const total = Number(result.total || 0).toFixed(2);
-        window.alert(
-            `ORDER VERIFIED — ${method}\n\nOrder #${result.order_id}\n\n${itemText}\n\nTotal: ₹${total}\n\nYou may hand over the food.`
-        );
+        const previousModal = document.getElementById("collected-order-modal");
+        if (previousModal) previousModal.remove();
+
+        const style = document.createElement("style");
+        style.textContent = `
+            #collected-order-modal {
+                position: fixed; inset: 0; z-index: 99999;
+                display: flex; align-items: center; justify-content: center;
+                padding: 16px; background: rgba(15, 23, 42, .58);
+            }
+            #collected-order-modal .order-popup {
+                width: min(360px, 100%); max-height: 80vh; overflow-y: auto;
+                background: #fff; color: #1f2937; border-radius: 14px;
+                padding: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.25);
+            }
+            #collected-order-modal .popup-title {
+                margin: 0 0 5px; color: #176b3a; font-size: 18px;
+                font-weight: 800; text-align: center;
+            }
+            #collected-order-modal .popup-meta {
+                margin: 0 0 14px; color: #6b7280; font-size: 12px;
+                text-align: center;
+            }
+            #collected-order-modal .popup-items {
+                display: grid; gap: 7px; margin: 10px 0 14px;
+            }
+            #collected-order-modal .popup-item {
+                display: flex; justify-content: space-between; gap: 12px;
+                padding: 9px 10px; border-radius: 8px; background: #f0f7f1;
+                font-size: 14px;
+            }
+            #collected-order-modal .popup-item-name {
+                font-weight: 800; color: #173b25; overflow-wrap: anywhere;
+            }
+            #collected-order-modal .popup-quantity {
+                flex: 0 0 auto; font-size: 12px; font-weight: 700;
+                color: #176b3a;
+            }
+            #collected-order-modal .popup-total {
+                display: flex; justify-content: space-between;
+                padding-top: 11px; border-top: 1px solid #e1e8e2;
+                font-size: 14px; font-weight: 800;
+            }
+            #collected-order-modal .popup-close {
+                width: 100%; margin-top: 15px; padding: 10px;
+                border: 0; border-radius: 8px; background: #176b3a;
+                color: white; font-weight: 700; cursor: pointer;
+            }
+        `;
+        document.head.appendChild(style);
+
+        const overlay = document.createElement("div");
+        overlay.id = "collected-order-modal";
+        overlay.innerHTML = `
+            <section class="order-popup" role="dialog" aria-modal="true"
+                     aria-labelledby="collected-order-title">
+                <h2 class="popup-title" id="collected-order-title">Order verified</h2>
+                <p class="popup-meta"></p>
+                <div class="popup-items"></div>
+                <div class="popup-total"><span>Total</span><span class="popup-total-value"></span></div>
+                <button type="button" class="popup-close">Done</button>
+            </section>
+        `;
+
+        overlay.querySelector(".popup-meta").textContent =
+            `Order #${result.order_id} · ${method}`;
+
+        const itemsContainer = overlay.querySelector(".popup-items");
+        const items = Array.isArray(result.items) ? result.items : [];
+
+        if (items.length) {
+            items.forEach(item => {
+                const row = document.createElement("div");
+                row.className = "popup-item";
+
+                const name = document.createElement("span");
+                name.className = "popup-item-name";
+                name.textContent = item.name || "Food item";
+
+                const quantity = document.createElement("span");
+                quantity.className = "popup-quantity";
+                quantity.textContent = `× ${item.quantity || 0}`;
+
+                row.append(name, quantity);
+                itemsContainer.appendChild(row);
+            });
+        } else {
+            const empty = document.createElement("p");
+            empty.textContent = "Order items unavailable";
+            empty.className = "description";
+            itemsContainer.appendChild(empty);
+        }
+
+        overlay.querySelector(".popup-total-value").textContent =
+            `₹${Number(result.total || 0).toFixed(2)}`;
+
+        const closeModal = () => {
+            overlay.remove();
+            style.remove();
+        };
+        overlay.querySelector(".popup-close").addEventListener("click", closeModal);
+        overlay.addEventListener("click", event => {
+            if (event.target === overlay) closeModal();
+        });
+        document.addEventListener("keydown", function closeOnEscape(event) {
+            if (event.key === "Escape" && document.getElementById("collected-order-modal") === overlay) {
+                closeModal();
+                document.removeEventListener("keydown", closeOnEscape);
+            }
+        });
+
+        document.body.appendChild(overlay);
+        overlay.querySelector(".popup-close").focus();
     }
 
     async function verifyQrToken(decodedText, messageElement) {
@@ -949,16 +1055,16 @@
             return;
         }
 
-        if (scannerBusy) {
+        if (pickupCodeBusy) {
             setMessage(
                 pickupCodeResult,
-                "Another verification is already in progress.",
+                "Pickup-code verification is already in progress.",
                 "warning"
             );
             return;
         }
 
-        scannerBusy = true;
+        pickupCodeBusy = true;
         verifyPickupCodeButton.disabled = true;
 
         setMessage(
@@ -1012,7 +1118,7 @@
 
         } finally {
             setTimeout(() => {
-                scannerBusy = false;
+                pickupCodeBusy = false;
                 verifyPickupCodeButton.disabled = false;
             }, 1800);
         }
@@ -1480,16 +1586,9 @@ loadMenuItems();
     statusFilter.addEventListener("change", filterOrders);
     paymentFilter.addEventListener("change", filterOrders);
 
-    // Show today's orders by default.
-    const today = new Date();
-
-    const localToday = [
-        today.getFullYear(),
-        String(today.getMonth() + 1).padStart(2, "0"),
-        String(today.getDate()).padStart(2, "0")
-    ].join("-");
-
-    dateFilter.value = localToday;
+    // Show all orders when the dashboard opens.
+    // Staff can choose a date manually when they need a daily view.
+    dateFilter.value = "";
     filterOrders();
 
 </script>
