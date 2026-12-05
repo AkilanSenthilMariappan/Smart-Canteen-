@@ -2183,7 +2183,7 @@ def save_refund_result(order_id, refund):
             SET razorpay_refund_id = COALESCE(razorpay_refund_id, %s),
                 refund_status = %s,
                 refund_processed_at = CASE
-                    WHEN %s = 'processed' THEN CURRENT_TIMESTAMP
+                    WHEN %s = 'processed' THEN COALESCE(refund_processed_at, CURRENT_TIMESTAMP)
                     ELSE refund_processed_at
                 END,
                 refund_error = NULL
