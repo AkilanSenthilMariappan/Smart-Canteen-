@@ -834,10 +834,10 @@
         const lines = (result.items || []).map(item =>
             `• ${item.name} × ${item.quantity}`
         );
-        const itemText = lines.length ? lines.join("\\n") : "Order items unavailable";
+        const itemText = lines.length ? lines.join("\n") : "Order items unavailable";
         const total = Number(result.total || 0).toFixed(2);
         window.alert(
-            `ORDER VERIFIED — ${method}\\n\\nOrder #${result.order_id}\\n\\n${itemText}\\n\\nTotal: ₹${total}\\n\\nYou may hand over the food.`
+            `ORDER VERIFIED — ${method}\n\nOrder #${result.order_id}\n\n${itemText}\n\nTotal: ₹${total}\n\nYou may hand over the food.`
         );
     }
 
