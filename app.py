@@ -14,6 +14,10 @@ from getpass import getpass
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_wtf.csrf import CSRFProtect, generate_csrf
 import razorpay
+import base64
+import json
+import urllib.error
+import urllib.request
 
 
 def load_local_env():
@@ -1022,8 +1026,9 @@ def admin():
 
     try:
         cur.execute("""
-            SELECT id, total, status, payment_status, created_at
+            SELECT id, total, status, payment_status, created_at, refund_status
             FROM orders
+            WHERE status <> 'cancelled'
             ORDER BY id DESC
         """)
 
@@ -1033,9 +1038,22 @@ def admin():
             for row in cur.fetchall()
         ]
 
+        cur.execute("""
+            SELECT id, total, status, payment_status, created_at,
+                   refund_status, razorpay_refund_id, refund_error
+            FROM orders
+            WHERE status = 'cancelled'
+            ORDER BY id DESC
+        """)
+        cancelled_columns = [column[0] for column in cur.description]
+        cancelled_orders = [
+            dict(zip(cancelled_columns, row))
+            for row in cur.fetchall()
+        ]
+
         order_items_by_id = {}
 
-        for order in orders:
+        for order in orders + cancelled_orders:
             cur.execute("""
                 SELECT item_name, unit_price, quantity
                 FROM order_items
@@ -1084,6 +1102,7 @@ def admin():
         return render_template(
             "admin.html",
             orders=orders,
+            cancelled_orders=cancelled_orders,
             order_items_by_id=order_items_by_id,
             today_orders=today_orders,
             today_sales=today_sales,
@@ -2075,6 +2094,305 @@ def verify_order_code():
             cur.close()
         if conn is not None:
             conn.close()
+
+
+def razorpay_request(method, path, key_id, key_secret, payload=None, idempotency_key=None):
+    """Call the Razorpay REST API without exposing credentials to the browser."""
+    credentials = base64.b64encode(
+        f"{key_id}:{key_secret}".encode("utf-8")
+    ).decode("ascii")
+    headers = {
+        "Authorization": f"Basic {credentials}",
+        "Content-Type": "application/json",
+        "User-Agent": "SmartCanteen/1.0",
+    }
+    if idempotency_key:
+        headers["X-Refund-Idempotency"] = idempotency_key
+
+    body = None if payload is None else json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.razorpay.com" + path,
+        data=body,
+        headers=headers,
+        method=method,
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as response:
+            return json.loads(response.read().decode("utf-8")), response.status
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = json.loads(exc.read().decode("utf-8", errors="replace"))
+        except Exception:
+            detail = {}
+        raise RazorpayRefundHTTPError(exc.code, detail) from None
+    except urllib.error.URLError:
+        raise
+
+
+class RazorpayRefundHTTPError(Exception):
+    def __init__(self, status_code, detail):
+        self.status_code = status_code
+        self.detail = detail
+        super().__init__(f"Razorpay returned HTTP {status_code}")
+
+
+def create_normal_refund(order_id, payment_id):
+    """Create/retry the same full normal refund idempotently."""
+    key_id = os.getenv("RAZORPAY_KEY_ID")
+    key_secret = os.getenv("RAZORPAY_KEY_SECRET")
+    if not key_id or not key_secret:
+        raise RuntimeError("Razorpay refund credentials are not configured.")
+
+    payload = {
+        "speed": "normal",
+        "receipt": f"sc_order_{order_id}_refund_v1",
+        "notes": {"smart_canteen_order_id": str(order_id)},
+    }
+    idempotency_key = f"smartcanteen_order_{order_id}_refund_v1"
+    return razorpay_request(
+        "POST",
+        f"/v1/payments/{payment_id}/refund",
+        key_id,
+        key_secret,
+        payload,
+        idempotency_key,
+    )
+
+
+def fetch_normal_refund(refund_id):
+    key_id = os.getenv("RAZORPAY_KEY_ID")
+    key_secret = os.getenv("RAZORPAY_KEY_SECRET")
+    if not key_id or not key_secret:
+        raise RuntimeError("Razorpay refund credentials are not configured.")
+    result, _ = razorpay_request(
+        "GET", f"/v1/refunds/{refund_id}", key_id, key_secret
+    )
+    return result
+
+
+def save_refund_result(order_id, refund):
+    status = str(refund.get("status", "pending")).lower()
+    if status not in ("pending", "processed", "failed"):
+        status = "pending"
+
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("""
+            UPDATE orders
+            SET razorpay_refund_id = COALESCE(razorpay_refund_id, %s),
+                refund_status = %s,
+                refund_processed_at = CASE
+                    WHEN %s = 'processed' THEN CURRENT_TIMESTAMP
+                    ELSE refund_processed_at
+                END,
+                refund_error = NULL
+            WHERE id = %s AND status = 'cancelled'
+        """, (refund.get("id"), status, status, order_id))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        app.logger.exception("Could not save Razorpay refund status for order %s", order_id)
+        raise
+    finally:
+        cur.close()
+        conn.close()
+    return status
+
+
+def initiate_or_refresh_refund(order_id, payment_id):
+    try:
+        refund, _ = create_normal_refund(order_id, payment_id)
+        return save_refund_result(order_id, refund)
+    except RazorpayRefundHTTPError as exc:
+        # A 409 can mean the same idempotent request is still being processed.
+        if exc.status_code == 409:
+            return "pending"
+        # Definitive client errors mean Razorpay rejected this refund request.
+        if 400 <= exc.status_code < 500:
+            conn = get_connection()
+            cur = conn.cursor()
+            try:
+                cur.execute("""
+                    UPDATE orders
+                    SET refund_status = 'failed',
+                        refund_error = %s
+                    WHERE id = %s AND status = 'cancelled'
+                """, (
+                    str(exc.detail.get("error", {}).get("description", "Razorpay rejected the refund."))[:1000],
+                    order_id,
+                ))
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                app.logger.exception("Could not record refund rejection for order %s", order_id)
+            finally:
+                cur.close()
+                conn.close()
+            return "failed"
+        # A server error is ambiguous; keep pending and retry with the same idempotency key.
+        app.logger.exception("Razorpay refund server error for order %s", order_id)
+        return "pending"
+    except (urllib.error.URLError, TimeoutError):
+        app.logger.warning("Refund request outcome is unknown for order %s; keeping it pending.", order_id)
+        return "pending"
+
+
+
+
+@app.route("/api/orders/<int:order_id>/cancel", methods=["POST"])
+@login_required
+def cancel_order(order_id):
+    """Cancel a paid, uncollected order and restore its stock exactly once."""
+    conn = get_connection()
+    cur = conn.cursor()
+    payment_id = None
+    already_cancelled = False
+
+    try:
+        cur.execute("""
+            SELECT id, status, payment_status, razorpay_payment_id,
+                   refund_status
+            FROM orders
+            WHERE id = %s AND student_id = %s
+            FOR UPDATE
+        """, (order_id, session["student_id"]))
+        order = cur.fetchone()
+
+        if order is None:
+            conn.rollback()
+            return jsonify({"error": "Order not found."}), 404
+
+        if order[1] == "cancelled":
+            already_cancelled = True
+            payment_id = order[3]
+            current_refund_status = order[4] or "pending"
+            conn.commit()
+        elif order[1] != "pending":
+            conn.rollback()
+            return jsonify({"error": "Only orders awaiting pickup can be cancelled."}), 409
+        elif order[2] != "paid" or not order[3]:
+            conn.rollback()
+            return jsonify({"error": "Only successfully paid orders can be cancelled."}), 409
+        else:
+            payment_id = order[3]
+            cur.execute("""
+                SELECT menu_item_id, SUM(quantity)
+                FROM order_items
+                WHERE order_id = %s
+                GROUP BY menu_item_id
+                ORDER BY menu_item_id
+            """, (order_id,))
+            stock_rows = cur.fetchall()
+
+            if not stock_rows or any(row[0] is None for row in stock_rows):
+                conn.rollback()
+                return jsonify({"error": "Order stock details are incomplete. Please contact canteen staff."}), 409
+
+            # Lock menu rows in stable order, then restore stock once in this transaction.
+            for menu_item_id, quantity in stock_rows:
+                cur.execute(
+                    "SELECT id FROM menu_items WHERE id = %s FOR UPDATE",
+                    (menu_item_id,)
+                )
+                if cur.fetchone() is None:
+                    conn.rollback()
+                    return jsonify({"error": "A menu item is missing; staff must review this cancellation."}), 409
+                cur.execute("""
+                    UPDATE menu_items
+                    SET stock = stock + %s
+                    WHERE id = %s
+                """, (quantity, menu_item_id))
+
+            cur.execute("""
+                UPDATE orders
+                SET status = 'cancelled',
+                    qr_token = NULL,
+                    pickup_code = NULL,
+                    refund_status = 'pending',
+                    cancelled_at = CURRENT_TIMESTAMP,
+                    refund_requested_at = CURRENT_TIMESTAMP,
+                    refund_error = NULL
+                WHERE id = %s
+                  AND student_id = %s
+                  AND status = 'pending'
+                  AND payment_status = 'paid'
+            """, (order_id, session["student_id"]))
+
+            if cur.rowcount != 1:
+                conn.rollback()
+                return jsonify({"error": "Order status changed. Refresh your bookings and try again."}), 409
+
+            conn.commit()
+            current_refund_status = "pending"
+
+    except Exception:
+        conn.rollback()
+        app.logger.exception("Order cancellation failed for order %s", order_id)
+        return jsonify({"error": "Could not cancel this order. Please try again."}), 500
+    finally:
+        cur.close()
+        conn.close()
+
+    if not payment_id:
+        return jsonify({"error": "Payment reference is unavailable. Please contact canteen staff."}), 409
+
+    if current_refund_status == "pending":
+        try:
+            current_refund_status = initiate_or_refresh_refund(order_id, payment_id)
+        except Exception:
+            app.logger.exception("Refund initiation failed for cancelled order %s", order_id)
+            # Cancellation is durable; refund remains pending for staff review/retry.
+            current_refund_status = "pending"
+
+    message = (
+        "Order cancelled. Refund has been processed."
+        if current_refund_status == "processed"
+        else "Order cancelled. Your refund is being processed."
+        if current_refund_status == "pending"
+        else "Order cancelled, but Razorpay did not accept the refund request. Please contact canteen staff."
+    )
+    return jsonify({
+        "success": True,
+        "order_id": order_id,
+        "status": "cancelled",
+        "refund_status": current_refund_status,
+        "message": message,
+    }), 200
+
+
+@app.route("/api/orders/<int:order_id>/refund-status", methods=["GET"])
+@login_required
+def order_refund_status(order_id):
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("""
+            SELECT refund_status, razorpay_refund_id
+            FROM orders
+            WHERE id = %s AND student_id = %s AND status = 'cancelled'
+        """, (order_id, session["student_id"]))
+        row = cur.fetchone()
+    finally:
+        cur.close()
+        conn.close()
+
+    if row is None:
+        return jsonify({"error": "Cancelled order not found."}), 404
+
+    status, refund_id = row
+    if refund_id:
+        try:
+            refund = fetch_normal_refund(refund_id)
+            status = save_refund_result(order_id, refund)
+        except Exception:
+            app.logger.exception("Could not refresh refund status for order %s", order_id)
+
+    return jsonify({
+        "order_id": order_id,
+        "refund_status": status or "pending",
+    }), 200
+
 # --------------------------------------------------
 # STUDENT ORDER HISTORY / STATUS / RECEIPT
 # --------------------------------------------------
@@ -2092,7 +2410,7 @@ def my_orders():
 
         cur.execute("""
             SELECT id, total, status, payment_status, created_at,
-                   qr_token, pickup_code
+                   qr_token, pickup_code, refund_status
             FROM orders
             WHERE student_id = %s
             ORDER BY id DESC
@@ -2118,11 +2436,13 @@ def my_orders():
                 "total": order[1],
                 "status": order[2],
                 "payment_status": order[3],
+                "refund_status": order[7] or "not_requested",
+                "can_cancel": order[2] == "pending" and order[3] == "paid",
                 "created_at": order[4],
 
                 # Only reveal collection credentials after payment.
-                "qr_token": order[5] if is_paid else None,
-                "pickup_code": order[6] if is_paid else None,
+                "qr_token": order[5] if is_paid and order[2] == "pending" else None,
+                "pickup_code": order[6] if is_paid and order[2] == "pending" else None,
 
                 "items": [
                     {
