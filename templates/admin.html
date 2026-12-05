@@ -830,6 +830,17 @@
         }
     }
 
+    function showCollectedOrder(result, method) {
+        const lines = (result.items || []).map(item =>
+            `• ${item.name} × ${item.quantity}`
+        );
+        const itemText = lines.length ? lines.join("\\n") : "Order items unavailable";
+        const total = Number(result.total || 0).toFixed(2);
+        window.alert(
+            `ORDER VERIFIED — ${method}\\n\\nOrder #${result.order_id}\\n\\n${itemText}\\n\\nTotal: ₹${total}\\n\\nYou may hand over the food.`
+        );
+    }
+
     async function verifyQrToken(decodedText, messageElement) {
         const token = (decodedText || "").trim();
 
@@ -895,10 +906,7 @@
                 `Verified successfully! Order #${orderId}. You may hand over the food.`,
                 "success"
             );
-
-            setTimeout(() => {
-                window.location.reload();
-            }, 1800);
+            showCollectedOrder(result, "QR scan");
 
         } catch (error) {
             console.error("QR verification error:", error);
@@ -990,12 +998,8 @@
                 `Pickup code verified successfully! Order #${orderId}. You may hand over the food.`,
                 "success"
             );
-
+            showCollectedOrder(result, "Pickup code");
             pickupCodeInput.value = "";
-
-            setTimeout(() => {
-                window.location.reload();
-            }, 1800);
 
         } catch (error) {
             console.error("Pickup-code verification error:", error);
@@ -1018,10 +1022,10 @@
         const scanner = new Html5QrcodeScanner(
             "qr-reader",
             {
-                fps: 10,
-                qrbox: {
-                    width: 220,
-                    height: 220
+                fps: 15,
+                qrbox: function(viewfinderWidth, viewfinderHeight) {
+                    const edge = Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.7);
+                    return { width: Math.min(edge, 280), height: Math.min(edge, 280) };
                 },
                 rememberLastUsedCamera: true
             },
