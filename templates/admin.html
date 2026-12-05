@@ -767,6 +767,39 @@
         </p>
     </section>
 
+    <section class="panel" id="cancelled-orders-history">
+        <h2>Cancelled Orders History</h2>
+        <p class="description">Cancelled orders are retained here for records and are excluded from active order management.</p>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Order ID</th>
+                        <th>Order Time</th>
+                        <th>Total</th>
+                        <th>Refund Status</th>
+                        <th>Refund Reference</th>
+                        <th>Gateway Note</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for order in cancelled_orders %}
+                    <tr>
+                        <td><strong>#{{ order['id'] }}</strong></td>
+                        <td>{{ order['created_at'] | default('—') }}</td>
+                        <td>₹{{ "%.2f"|format(order['total'] | default(0) | float) }}</td>
+                        <td><span class="status status-{{ order['refund_status'] | default('pending') }}">{{ (order['refund_status'] | default('pending')) | replace('_', ' ') }}</span></td>
+                        <td>{{ order['razorpay_refund_id'] | default('Not yet available', true) }}</td>
+                        <td>{{ order['refund_error'] | default('—', true) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" class="empty-state">No cancelled orders yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
     <p class="footer-note">
         Smart Canteen · Admin Dashboard
     </p>
