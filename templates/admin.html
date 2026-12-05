@@ -928,20 +928,19 @@
         overlay.querySelector(".popup-total-value").textContent =
             `₹${Number(result.total || 0).toFixed(2)}`;
 
+        const closeOnEscape = event => {
+            if (event.key === "Escape") closeModal();
+        };
         const closeModal = () => {
             overlay.remove();
             style.remove();
+            document.removeEventListener("keydown", closeOnEscape);
         };
         overlay.querySelector(".popup-close").addEventListener("click", closeModal);
         overlay.addEventListener("click", event => {
             if (event.target === overlay) closeModal();
         });
-        document.addEventListener("keydown", function closeOnEscape(event) {
-            if (event.key === "Escape" && document.getElementById("collected-order-modal") === overlay) {
-                closeModal();
-                document.removeEventListener("keydown", closeOnEscape);
-            }
-        });
+        document.addEventListener("keydown", closeOnEscape);
 
         document.body.appendChild(overlay);
         overlay.querySelector(".popup-close").focus();
