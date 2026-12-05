@@ -1951,12 +1951,26 @@ def verify_order():
                 response_status = 409
 
             else:
+                cur.execute("""
+                    SELECT item_name, unit_price, quantity
+                    FROM order_items
+                    WHERE order_id = %s
+                    ORDER BY item_name
+                """, (order[0],))
+                item_rows = cur.fetchall()
                 response_data = {
-                    "message": (
-                        "QR verified. The order is ready for handover."
-                    ),
+                    "message": "QR verified. The order is ready for handover.",
                     "order_id": order[0],
-                    "status": "successful"
+                    "status": "successful",
+                    "items": [
+                        {
+                            "name": row[0],
+                            "unit_price": row[1],
+                            "quantity": row[2]
+                        }
+                        for row in item_rows
+                    ],
+                    "total": sum((row[1] or 0) * (row[2] or 0) for row in item_rows)
                 }
 
         conn.commit()
@@ -2069,10 +2083,26 @@ def verify_order_code():
                 response_status = 409
 
             else:
+                cur.execute("""
+                    SELECT item_name, unit_price, quantity
+                    FROM order_items
+                    WHERE order_id = %s
+                    ORDER BY item_name
+                """, (order[0],))
+                item_rows = cur.fetchall()
                 response_data = {
                     "message": "Pickup code verified successfully.",
                     "order_id": order[0],
-                    "status": "successful"
+                    "status": "successful",
+                    "items": [
+                        {
+                            "name": row[0],
+                            "unit_price": row[1],
+                            "quantity": row[2]
+                        }
+                        for row in item_rows
+                    ],
+                    "total": sum((row[1] or 0) * (row[2] or 0) for row in item_rows)
                 }
 
         conn.commit()
