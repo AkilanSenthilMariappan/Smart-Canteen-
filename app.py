@@ -2368,7 +2368,7 @@ def order_refund_status(order_id):
     cur = conn.cursor()
     try:
         cur.execute("""
-            SELECT refund_status, razorpay_refund_id
+            SELECT refund_status, razorpay_refund_id, razorpay_payment_id
             FROM orders
             WHERE id = %s AND student_id = %s AND status = 'cancelled'
         """, (order_id, session["student_id"]))
@@ -2380,13 +2380,19 @@ def order_refund_status(order_id):
     if row is None:
         return jsonify({"error": "Cancelled order not found."}), 404
 
-    status, refund_id = row
+    status, refund_id, payment_id = row
     if refund_id:
         try:
             refund = fetch_normal_refund(refund_id)
             status = save_refund_result(order_id, refund)
         except Exception:
             app.logger.exception("Could not refresh refund status for order %s", order_id)
+    elif (status or "pending") == "pending" and payment_id:
+        # Retry the identical idempotent request if the first response was lost or timed out.
+        try:
+            status = initiate_or_refresh_refund(order_id, payment_id)
+        except Exception:
+            app.logger.exception("Could not retry pending refund for order %s", order_id)
 
     return jsonify({
         "order_id": order_id,
