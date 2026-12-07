@@ -252,6 +252,18 @@
             font: inherit;
             background: #fff;
         }
+
+        .menu-category-filter {
+            width: 100%;
+            max-width: 260px;
+            margin: 8px 12px 20px 0;
+            padding: 13px 15px;
+            border: 1px solid #cbd9ce;
+            border-radius: 10px;
+            font: inherit;
+            color: #24352a;
+            background: #fff;
+        }
         .empty-search {
             padding: 16px;
             background: #fff;
@@ -344,6 +356,16 @@
         <label for="menu-search">Search the menu</label>
         <input id="menu-search" class="menu-search" type="search"
                placeholder="Search Idli, Dosa, Biryani..." autocomplete="off">
+        <label for="menu-category-filter">Filter by category</label>
+        <select id="menu-category-filter" class="menu-category-filter">
+            <option value="all">All categories</option>
+            <option value="breakfast">Breakfast</option>
+            <option value="lunch">Lunch</option>
+            <option value="snacks">Snacks</option>
+            <option value="drinks">Drinks</option>
+            <option value="dinner">Dinner</option>
+            <option value="desserts">Desserts</option>
+        </select>
         <p id="no-search-results" class="empty-search" hidden>No matching menu items found.</p>
 
         <div class="menu-grid" id="menu-grid">
@@ -500,6 +522,23 @@ let activeQrToken = null;
 let menuRefreshInProgress = false;
 let menuRefreshTimer = null;
 
+function applyMenuFilters() {
+    const searchQuery = document.getElementById("menu-search").value.trim().toLowerCase();
+    const selectedCategory = document.getElementById("menu-category-filter").value.toLowerCase();
+    const cards = Array.from(document.querySelectorAll("#menu-grid .menu-card"));
+    let visibleCount = 0;
+
+    cards.forEach(function (card) {
+        const itemCategory = (card.querySelector(".category")?.textContent || "").trim().toLowerCase();
+        const matchesSearch = card.textContent.toLowerCase().includes(searchQuery);
+        const matchesCategory = selectedCategory === "all" || itemCategory === selectedCategory;
+        card.hidden = !(matchesSearch && matchesCategory);
+        if (!card.hidden) visibleCount += 1;
+    });
+
+    document.getElementById("no-search-results").hidden = visibleCount !== 0;
+}
+
 async function refreshMenuStock() {
     if (menuRefreshInProgress) return;
     menuRefreshInProgress = true;
@@ -602,9 +641,8 @@ async function refreshMenuStock() {
                 cart[id].price = Number(item.price);
             }
 
-            // Preserve the current search filter for newly added or edited items.
-            const query = document.getElementById("menu-search").value.trim().toLowerCase();
-            card.hidden = !card.textContent.toLowerCase().includes(query);
+            // Apply both search and category filters after each menu refresh.
+            applyMenuFilters();
         });
 
         // Remove cards for items that are no longer returned by the menu API.
@@ -620,11 +658,7 @@ async function refreshMenuStock() {
             }
         });
 
-        const query = document.getElementById("menu-search").value.trim().toLowerCase();
-        const visibleCount = Array.from(menuGrid.querySelectorAll(".menu-card"))
-            .filter(card => !card.hidden).length;
-        document.getElementById("no-search-results").hidden =
-            visibleCount !== 0 || query === "";
+        applyMenuFilters();
 
     } catch (error) {
         console.error("Menu refresh failed:", error);
@@ -1183,18 +1217,8 @@ async function continueOrder() {
 
 
 
-document.getElementById("menu-search").addEventListener("input", function () {
-    const query = this.value.trim().toLowerCase();
-    let visibleCount = 0;
-
-    document.querySelectorAll(".menu-card").forEach(function (card) {
-        const matches = card.textContent.toLowerCase().includes(query);
-        card.hidden = !matches;
-        if (matches) visibleCount += 1;
-    });
-
-    document.getElementById("no-search-results").hidden = visibleCount !== 0;
-});
+document.getElementById("menu-search").addEventListener("input", applyMenuFilters);
+document.getElementById("menu-category-filter").addEventListener("change", applyMenuFilters);
 
 const moreMenuButton = document.getElementById("more-menu-button");
 const moreMenu = document.getElementById("student-more-menu");
