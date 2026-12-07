@@ -497,8 +497,13 @@ const cart = {};
 let orderStatusTimer = null;
 let activeOrderId = null;
 let activeQrToken = null;
+let menuRefreshInProgress = false;
+let menuRefreshTimer = null;
 
 async function refreshMenuStock() {
+    if (menuRefreshInProgress) return;
+    menuRefreshInProgress = true;
+
     try {
         const response = await fetch("/api/menu", {
             method: "GET",
@@ -506,51 +511,116 @@ async function refreshMenuStock() {
         });
 
         if (!response.ok) {
-            throw new Error("Could not refresh menu stock.");
+            throw new Error("Could not refresh menu.");
         }
 
         const result = await response.json();
+        if (!result.success || !Array.isArray(result.menu_items)) {
+            throw new Error("Invalid menu response.");
+        }
+
+        const menuGrid = document.getElementById("menu-grid");
+        const receivedIds = new Set();
 
         result.menu_items.forEach(function (item) {
-            const button = document.querySelector(
-                '.add-to-cart[data-id="' + item.id + '"]'
+            const id = String(item.id);
+            receivedIds.add(id);
+
+            let card = menuGrid.querySelector(
+                '.menu-card[data-item-id="' + id + '"]'
             );
 
-            if (!button) return;
+            if (!card) {
+                card = document.createElement("article");
+                card.className = "menu-card";
+                card.dataset.itemId = id;
 
-            const card = button.closest(".menu-card");
+                const category = document.createElement("p");
+                category.className = "category";
+
+                const name = document.createElement("h3");
+
+                const price = document.createElement("p");
+                price.className = "price";
+
+                const stock = document.createElement("p");
+                stock.className = "stock";
+
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "add-to-cart";
+
+                card.append(category, name, price, stock, button);
+                menuGrid.appendChild(card);
+            }
+
+            const category = card.querySelector(".category");
+            const name = card.querySelector("h3");
+            const price = card.querySelector(".price");
             const stockText = card.querySelector(".stock");
+            const button = card.querySelector(".add-to-cart");
 
-            // Update displayed stock.
-            stockText.textContent = item.stock > 0
+            category.textContent = item.category || "";
+            name.textContent = item.name || "Food item";
+            price.textContent = "₹" + item.price;
+            stockText.textContent = Number(item.stock) > 0
                 ? "Available: " + item.stock
                 : "Out of stock";
 
-            // Update the stock used by Add to Cart.
+            button.dataset.id = id;
+            button.dataset.itemId = id;
+            button.dataset.name = item.name || "Food item";
+            button.dataset.price = item.price;
             button.dataset.stock = item.stock;
 
-            // Update availability.
-            if (!item.available || item.stock <= 0) {
+            if (!item.available) {
                 button.disabled = true;
-                button.textContent = !item.available
-                    ? "Currently unavailable"
-                    : "Out of stock";
+                button.textContent = "Currently unavailable";
+            } else if (Number(item.stock) <= 0) {
+                button.disabled = true;
+                button.textContent = "Out of stock";
             } else {
                 button.disabled = false;
                 button.textContent = "Add to cart";
             }
 
-            // Update cart's stock limit too.
-            if (cart[item.id]) {
-                cart[item.id].stock = item.stock;
+            // Keep cart limits and displayed item details in sync with the menu.
+            if (cart[id]) {
+                cart[id].stock = Number(item.stock);
+                cart[id].name = item.name || cart[id].name;
+                cart[id].price = Number(item.price);
+            }
+
+            // Preserve the current search filter for newly added or edited items.
+            const query = document.getElementById("menu-search").value.trim().toLowerCase();
+            card.hidden = !card.textContent.toLowerCase().includes(query);
+        });
+
+        // Remove cards for items that are no longer returned by the menu API.
+        Array.from(menuGrid.querySelectorAll(".menu-card")).forEach(function (card) {
+            if (!receivedIds.has(card.dataset.itemId)) {
+                const removedId = card.dataset.itemId;
+                card.remove();
+                if (cart[removedId]) {
+                    delete cart[removedId];
+                    renderCart();
+                    showCartMessage("A food item was removed from the menu and your cart was updated.", true);
+                }
             }
         });
 
+        const query = document.getElementById("menu-search").value.trim().toLowerCase();
+        const visibleCount = Array.from(menuGrid.querySelectorAll(".menu-card"))
+            .filter(card => !card.hidden).length;
+        document.getElementById("no-search-results").hidden =
+            visibleCount !== 0 || query === "";
+
     } catch (error) {
-        console.error("Menu stock refresh failed:", error);
+        console.error("Menu refresh failed:", error);
+    } finally {
+        menuRefreshInProgress = false;
     }
 }
-
 
 function showCartMessage(message, isError) {
     const box = document.getElementById("cart-message");
@@ -1163,16 +1233,21 @@ document.getElementById("edit-name-button").addEventListener("click", async func
     }
 });
 
-// Attach menu buttons.
-document.querySelectorAll(".add-to-cart").forEach(function (button) {
-    button.addEventListener("click", function () {
-        const id = Number(button.dataset.id);
-        const name = button.dataset.name;
-        const price = Number(button.dataset.price);
+// Event delegation also handles food cards added during automatic menu refresh.
+document.getElementById("menu-grid").addEventListener("click", function (event) {
+    const button = event.target.closest(".add-to-cart");
+    if (!button || button.disabled) return;
 
-        addToCart(id, name, price);
-    });
+    const id = Number(button.dataset.id);
+    const name = button.dataset.name;
+    const price = Number(button.dataset.price);
+
+    addToCart(id, name, price);
 });
+
+// Refresh menu items, prices, availability and stock without reloading the page.
+refreshMenuStock();
+menuRefreshTimer = setInterval(refreshMenuStock, 10000);
 
 document.getElementById("continue-button").addEventListener(
     "click",
@@ -1187,6 +1262,9 @@ document.getElementById("clear-cart-button").addEventListener(
 window.addEventListener("beforeunload", function () {
     if (orderStatusTimer !== null) {
         clearInterval(orderStatusTimer);
+    }
+    if (menuRefreshTimer !== null) {
+        clearInterval(menuRefreshTimer);
     }
 });
 
