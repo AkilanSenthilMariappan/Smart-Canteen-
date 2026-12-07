@@ -510,13 +510,15 @@
                 required
             >
 
-            <input
-                type="text"
-                id="new-item-category"
-                placeholder="Category"
-                maxlength="40"
-                required
-            >
+            <select id="new-item-category" required aria-label="Food category">
+                <option value="" disabled selected>Select category</option>
+                <option value="Breakfast">Breakfast</option>
+                <option value="Lunch">Lunch</option>
+                <option value="Snacks">Snacks</option>
+                <option value="Drinks">Drinks</option>
+                <option value="Dinner">Dinner</option>
+                <option value="Desserts">Desserts</option>
+            </select>
 
             <input
                 type="number"
