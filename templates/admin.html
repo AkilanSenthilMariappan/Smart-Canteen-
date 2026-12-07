@@ -603,38 +603,6 @@
                 </p>
             </div>
 
-            <div class="scanner-box">
-                <h3>Upload QR Screenshot</h3>
-                <p class="description">
-                    Choose a clear image containing the student's order QR.
-                    PNG and JPEG screenshots are supported.
-                </p>
-
-                <input
-                    type="file"
-                    id="qr-image-upload"
-                    class="upload-input"
-                    accept="image/*"
-                    aria-label="Upload order QR screenshot"
-                >
-
-                <button
-                    type="button"
-                    id="upload-scan-button"
-                    class="primary-button">
-                    Read and Verify QR
-                </button>
-
-                <p id="qr-upload-message"
-                   class="scan-result"
-                   role="status"
-                   aria-live="polite">
-                    Ready to scan an uploaded image.
-                </p>
-
-                <div id="qr-file-reader" class="hidden-reader"></div>
-            </div>
-
         </div>
 
         <div class="scanner-box" style="margin-top: 20px;">
@@ -839,10 +807,6 @@
     let lastScannedAt = 0;
 
     const scanResult = document.getElementById("scan-result");
-    const qrImageInput = document.getElementById("qr-image-upload");
-    const qrUploadMessage = document.getElementById("qr-upload-message");
-    const uploadScanButton = document.getElementById("upload-scan-button");
-
     function setMessage(element, message, type = "success") {
         element.textContent = message;
         element.classList.remove("error", "warning");
@@ -1173,86 +1137,6 @@
             "error"
         );
     }
-
-    uploadScanButton.addEventListener("click", async function () {
-        const file = qrImageInput.files && qrImageInput.files[0];
-
-        if (!file) {
-            setMessage(
-                qrUploadMessage,
-                "Choose a QR screenshot first.",
-                "warning"
-            );
-            return;
-        }
-
-        if (!file.type.startsWith("image/")) {
-            setMessage(
-                qrUploadMessage,
-                "Please select a valid image file.",
-                "error"
-            );
-            return;
-        }
-
-        if (typeof Html5Qrcode === "undefined") {
-            setMessage(
-                qrUploadMessage,
-                "The QR decoding library could not load.",
-                "error"
-            );
-            return;
-        }
-
-        let decoder = null;
-        uploadScanButton.disabled = true;
-
-        setMessage(
-            qrUploadMessage,
-            "Reading QR screenshot...",
-            "warning"
-        );
-
-        try {
-            decoder = new Html5Qrcode("qr-file-reader");
-
-            const decodedText = await decoder.scanFile(file, true);
-
-            if (!decodedText || !decodedText.trim()) {
-                throw new Error(
-                    "No QR code detected. Try a clearer screenshot."
-                );
-            }
-
-            setMessage(
-                qrUploadMessage,
-                "QR detected. Verifying the order...",
-                "warning"
-            );
-
-            await verifyQrToken(decodedText, qrUploadMessage);
-
-        } catch (error) {
-            console.error("QR screenshot decoding error:", error);
-
-            setMessage(
-                qrUploadMessage,
-                error.message || "Could not read this image.",
-                "error"
-            );
-
-        } finally {
-            if (decoder) {
-                try {
-                    await decoder.clear();
-                } catch (cleanupError) {
-                    console.warn("QR decoder cleanup:", cleanupError);
-                }
-            }
-
-            uploadScanButton.disabled = false;
-        }
-    });
 
 // ==========================================
 // MENU MANAGEMENT
