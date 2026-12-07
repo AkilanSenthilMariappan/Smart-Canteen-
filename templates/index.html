@@ -530,6 +530,17 @@ async function refreshMenuStock() {
                 '.menu-card[data-item-id="' + id + '"]'
             );
 
+            // Reuse cards rendered by Flask on the initial page load.
+            if (!card) {
+                const existingButton = menuGrid.querySelector(
+                    '.add-to-cart[data-id="' + id + '"]'
+                );
+                if (existingButton) {
+                    card = existingButton.closest(".menu-card");
+                    card.dataset.itemId = id;
+                }
+            }
+
             if (!card) {
                 card = document.createElement("article");
                 card.className = "menu-card";
