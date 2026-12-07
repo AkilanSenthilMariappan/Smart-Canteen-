@@ -59,6 +59,7 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "0") == "1",
     PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+    SESSION_REFRESH_EACH_REQUEST=True,
 )
 COLLEGE_EMAIL_DOMAIN = os.environ.get(
     "COLLEGE_EMAIL_DOMAIN", "psnacet.edu.in"
