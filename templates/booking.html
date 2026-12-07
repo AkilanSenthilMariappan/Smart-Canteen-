@@ -8,6 +8,28 @@
 <style>
 :root{font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#17251c;background:#f4f8f4}*{box-sizing:border-box}body{margin:0}header{background:#176b3a;color:#fff;padding:22px max(20px,calc((100% - 980px)/2))}.headrow{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}h1{margin:0;font-size:28px}.sub{margin:6px 0 0;color:#d8ecdd}.header-actions{display:flex;gap:10px;align-items:center}.link,button{border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:700;cursor:pointer}.link{background:#fff;color:#176b3a;text-decoration:none}.logout{background:#0f512b;color:#fff}main{width:min(980px,calc(100% - 32px));margin:28px auto}.topline{display:flex;justify-content:space-between;align-items:end;gap:15px;flex-wrap:wrap;margin-bottom:18px}.topline h2{margin:0}.muted{color:#69786c;font-size:14px}.orders{display:grid;gap:16px}.order{background:white;border:1px solid #e0e8e0;border-radius:18px;padding:20px;display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:22px;box-shadow:0 8px 24px #163d2008}.order h3{margin:0 0 5px}.order-meta{font-size:13px;color:#6d7a70}.status{display:inline-block;padding:5px 10px;border-radius:99px;background:#fff4d9;color:#865800;font-size:12px;font-weight:800;text-transform:capitalize}.status.successful{background:#e4f6e9;color:#176b3a}.items{padding:0;margin:15px 0;list-style:none;border-top:1px solid #edf0ed}.items li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #edf0ed;font-size:14px}.total{font-weight:800;font-size:18px;margin-top:12px}.pickup{margin-top:15px;color:#667369;font-size:13px}.code{display:inline-block;font-size:24px;letter-spacing:5px;font-weight:850;color:#176b3a;margin-top:5px}.qr-col{border-left:1px solid #edf0ed;padding-left:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.qr{min-height:180px;width:180px;display:grid;place-items:center}.qr img{max-width:100%;height:auto}.qr-caption{font-size:12px;color:#6b796e;line-height:1.45;margin-top:8px}.empty,.error{background:white;border:1px solid #e0e8e0;border-radius:16px;padding:28px;text-align:center;color:#68766b}.error{color:#9b2b1e}.refresh{background:#e7f2e9;color:#176b3a}.cancel-button{background:#fff0ef;color:#a1261d;border:1px solid #f3c7c3;margin-top:12px}.cancel-button:disabled{opacity:.6;cursor:not-allowed}.refund-note{font-size:13px;color:#667369;margin-top:10px}.refund-note strong{color:#176b3a}.bottom-actions{display:flex;gap:10px;justify-content:center;margin-top:22px;flex-wrap:wrap}@media(max-width:640px){.order{grid-template-columns:1fr}.qr-col{border-left:0;border-top:1px solid #edf0ed;padding:18px 0 0}.headrow{align-items:flex-start}h1{font-size:24px}}
 </style>
+
+<style>
+  .akilantech-footer {
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 36px;
+    padding: 18px 16px;
+    border-top: 1px solid #e8eee9;
+    color: #78847c;
+    text-align: center;
+    font: 500 12px/1.5 Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    letter-spacing: .025em;
+  }
+  .akilantech-footer a {
+    color: #176b3a;
+    font-weight: 750;
+    text-decoration: none;
+    letter-spacing: .01em;
+  }
+  .akilantech-footer a:hover { text-decoration: underline; }
+</style>
+
 </head>
 <body>
 <header><div class="headrow"><div><h1>My Bookings</h1><p class="sub">Signed in as {{ student_name }} · Your bookings stay linked to your account.</p></div><div class="header-actions"><a class="link" href="/">Back to menu</a><form action="/logout" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="logout" type="submit">Log Out</button></form></div></div></header>
@@ -62,5 +84,10 @@ function renderOrders(orders){root.replaceChildren();if(!orders.length){root.app
 async function loadOrders(){const button=document.getElementById("refresh-button");button.disabled=true;button.textContent="Refreshing…";try{const response=await fetch("/api/my-orders",{headers:{"Accept":"application/json"}});const result=await response.json();if(response.status===401){window.location.href="/login";return}if(!response.ok)throw new Error(result.error||"Could not load your bookings.");renderOrders(result.orders||[])}catch(error){root.replaceChildren(node("div","error",error.message||"Could not load bookings. Check your connection and try again."))}finally{button.disabled=false;button.textContent="Refresh bookings"}}
 document.getElementById("refresh-button").addEventListener("click",loadOrders);loadOrders();
 </script>
+
+<footer class="akilantech-footer" aria-label="Website credit">
+  Powered by <a href="https://akilantech.in" target="_blank" rel="noopener noreferrer">AkilanTech</a>
+</footer>
+
 </body>
 </html>
