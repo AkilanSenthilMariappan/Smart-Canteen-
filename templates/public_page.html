@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_title }} | Smart Canteen</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:#20382b;background:#f6f9f6;line-height:1.65}
+    header{background:#fff;border-bottom:1px solid #e1eae2;padding:18px 6%}header nav{max-width:900px;margin:auto;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+    a{color:#176b3a}.brand{font-weight:800;font-size:20px;text-decoration:none;color:#176b3a}.links{display:flex;gap:18px;flex-wrap:wrap}.links a{text-decoration:none;font-size:14px}
+    main{max-width:900px;margin:48px auto;padding:0 22px 60px}.sheet{background:#fff;border:1px solid #e3ebe4;border-radius:16px;padding:clamp(24px,5vw,48px)}
+    h1{font-size:clamp(30px,5vw,42px);line-height:1.15;margin:0 0 12px}.intro{color:#607166;font-size:17px;margin:0 0 30px}
+    section{padding:20px 0;border-top:1px solid #edf1ed}h2{font-size:18px;margin:0 0 8px}section p{margin:0;color:#46594d;white-space:pre-line}
+    footer{padding:24px 6%;text-align:center;color:#69786e;font-size:13px}footer a{margin:0 8px}
+    .contact-link{display:inline-block;margin-right:16px}
+  </style>
+</head>
+<body>
+<header><nav><a class="brand" href="/">Smart Canteen</a><div class="links"><a href="/about">About</a><a href="/contact">Contact</a><a href="/login">Student Login</a></div></nav></header>
+<main><article class="sheet">
+  <h1>{{ heading }}</h1><p class="intro">{{ intro }}</p>
+  {% for title, body in sections %}
+    <section><h2>{{ title }}</h2><p>{{ body }}</p>
+      {% if title == "Email" and email %}<a class="contact-link" href="mailto:{{ email }}">Email us</a>{% endif %}
+      {% if title == "Phone" and phone %}<a class="contact-link" href="tel:{{ phone }}">Call us</a>{% endif %}
+    </section>
+  {% endfor %}
+</article></main>
+<footer><a href="/privacy-policy">Privacy Policy</a><a href="/terms">Terms</a><a href="/refund-policy">Cancellation & Refunds</a><a href="/contact">Contact</a></footer>
+</body>
+</html>
