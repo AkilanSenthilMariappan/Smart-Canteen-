@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Smart Canteen - online food ordering for the college-operated canteen.">
+  <title>Smart Canteen | College Canteen Ordering</title>
+  <style>
+    :root{--green:#176b3a;--dark:#173326;--muted:#627268;--cream:#f5f8f4;--line:#e3ebe4}
+    *{box-sizing:border-box}body{margin:0;font-family:Inter,Arial,sans-serif;color:var(--dark);background:#fff}
+    a{color:inherit}.nav{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:20px max(6%,calc((100% - 1160px)/2));border-bottom:1px solid var(--line)}
+    .brand{font-weight:800;font-size:20px;color:var(--green);text-decoration:none}.navlinks{display:flex;gap:22px;flex-wrap:wrap}.navlinks a{text-decoration:none;font-size:14px;color:#405348}
+    .hero{background:linear-gradient(120deg,#f2f8f1,#fff 65%);padding:88px 6%}.hero-inner{max-width:1160px;margin:auto;display:grid;grid-template-columns:1.2fr .8fr;gap:50px;align-items:center}
+    .eyebrow{color:var(--green);font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:12px}.hero h1{font-size:clamp(38px,6vw,64px);line-height:1.05;margin:16px 0}.hero p{font-size:18px;line-height:1.7;color:var(--muted);max-width:620px}
+    .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}.btn{display:inline-block;padding:14px 20px;border-radius:9px;text-decoration:none;font-weight:700}.primary{background:var(--green);color:#fff}.secondary{border:1px solid #b9c9bc;color:var(--green)}
+    .visual{background:#fff;border:1px solid var(--line);border-radius:22px;padding:30px;box-shadow:0 18px 50px #163c2210}.visual .plate{font-size:76px;text-align:center;padding:25px}.visual h2{margin:0 0 8px}.visual p{font-size:14px;margin:0}
+    .features{max-width:1160px;margin:auto;padding:70px 6%;display:grid;grid-template-columns:repeat(3,1fr);gap:22px}.feature{border:1px solid var(--line);border-radius:14px;padding:24px}.feature h3{margin-top:0}.feature p{color:var(--muted);line-height:1.6}
+    footer{background:#f6f8f6;padding:28px 6%;color:var(--muted);font-size:13px}.foot{max-width:1160px;margin:auto;display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}.footlinks{display:flex;gap:16px;flex-wrap:wrap}.foot a{color:var(--green)}
+    @media(max-width:760px){.hero{padding:58px 6%}.hero-inner{grid-template-columns:1fr}.features{grid-template-columns:1fr}.nav{align-items:flex-start;flex-direction:column}.navlinks{gap:12px}}
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <a class="brand" href="/">Smart Canteen</a>
+    <div class="navlinks">
+      <a href="/about">About</a><a href="/contact">Contact</a><a href="/login">Student Login</a>
+    </div>
+  </nav>
+  <main>
+    <section class="hero">
+      <div class="hero-inner">
+        <div>
+          <div class="eyebrow">College-operated canteen</div>
+          <h1>Good food.<br>Simple ordering.</h1>
+          <p>Smart Canteen makes it easier for eligible college students to view the canteen menu and place food orders online.</p>
+          <div class="actions">
+            <a class="btn primary" href="/login">Student sign in</a>
+            <a class="btn secondary" href="/about">Learn about us</a>
+          </div>
+        </div>
+        <div class="visual">
+          <div class="plate" aria-hidden="true">🍽️</div>
+          <h2>Order with convenience</h2>
+          <p>Sign in with your eligible college email to view the current menu, check availability and place an order.</p>
+        </div>
+      </div>
+    </section>
+    <section class="features">
+      <article class="feature"><h3>Explore the menu</h3><p>View available canteen items and their displayed prices after signing in.</p></article>
+      <article class="feature"><h3>Online payment</h3><p>Complete eligible orders through the payment checkout provided on the website.</p></article>
+      <article class="feature"><h3>Order collection</h3><p>Use the order confirmation and pickup details shown after payment when collecting from the canteen.</p></article>
+    </section>
+  </main>
+  <footer><div class="foot"><span>© Smart Canteen · College-operated canteen</span><div class="footlinks"><a href="/privacy-policy">Privacy</a><a href="/terms">Terms</a><a href="/refund-policy">Cancellation & Refunds</a><a href="/contact">Contact</a></div></div></footer>
+</body>
+</html>
