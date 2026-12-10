@@ -926,11 +926,109 @@ def staff_logout():
     return redirect(url_for("staff_login_page"))
 
 
+
+# --------------------------------------------------
+# PUBLIC WEBSITE PAGES
+# --------------------------------------------------
+
+@app.route("/")
+def public_home():
+    return render_template("public_home.html")
+
+
+@app.route("/about")
+def public_about():
+    return render_template(
+        "public_page.html",
+        page_title="About Smart Canteen",
+        heading="About Smart Canteen",
+        intro="Smart Canteen provides an online food-ordering interface for the college-operated canteen.",
+        sections=[
+            ("Who operates the canteen?", "The canteen is operated by the college. Smart Canteen provides the website interface for students to view menu items and place eligible orders."),
+            ("How ordering works", "Students sign in using an eligible college email account, view the available menu, place an order and complete payment through the payment checkout presented on the website."),
+            ("Menu and availability", "Displayed items, prices and availability are subject to the canteen's current menu and stock. An item may become unavailable.")
+        ]
+    )
+
+
+@app.route("/contact")
+def public_contact():
+    return render_template(
+        "public_page.html",
+        page_title="Contact Smart Canteen",
+        heading="Contact",
+        intro="For questions about menu items, orders, collection or eligible cancellations, contact the canteen support contact below.",
+        sections=[
+            ("Email", "akilansmariappan@gmail.com"),
+            ("Phone", "6374863019"),
+            ("Operator", "College-operated canteen")
+        ],
+        email="akilansmariappan@gmail.com",
+        phone="6374863019"
+    )
+
+
+@app.route("/privacy-policy")
+def public_privacy():
+    return render_template(
+        "public_page.html",
+        page_title="Privacy Policy",
+        heading="Privacy Policy",
+        intro="This policy explains the information used by the Smart Canteen website to provide student ordering and payment services.",
+        sections=[
+            ("Information used", "The website may process a student's name and college email address for account access, and order details such as selected items, quantities, totals and order status to provide ordering and collection services."),
+            ("Payments", "Payments are processed through Razorpay checkout. Payment-related identifiers and transaction status may be stored with the relevant order for verification, support and reconciliation. Do not send card, UPI PIN or banking passwords to the canteen."),
+            ("Email verification", "The website uses an email service provider to send account verification and password-reset codes to the college email address entered by the student."),
+            ("Use of information", "Information is used to operate student accounts, process and verify orders, support collection, handle eligible cancellations and respond to support requests."),
+            ("Sharing with service providers", "Information necessary for these functions may be processed by service providers used for hosting, database storage, email delivery and payment processing. Their own privacy terms also apply."),
+            ("Security and retention", "Reasonable technical measures are used to protect website information. Records may be retained as needed for account operation, order support, security and applicable legal or accounting requirements. Contact support for privacy-related questions."),
+            ("Contact", "For privacy questions, email akilansmariappan@gmail.com or call 6374863019.")
+        ]
+    )
+
+
+@app.route("/terms")
+def public_terms():
+    return render_template(
+        "public_page.html",
+        page_title="Terms and Conditions",
+        heading="Terms & Conditions",
+        intro="By accessing Smart Canteen or placing an order, users agree to the following terms.",
+        sections=[
+            ("Eligibility and accounts", "Online ordering is intended for eligible college users. Students must use their own valid college email account and keep their sign-in credentials confidential."),
+            ("Menu, prices and availability", "Menu items, prices, stock and availability may change. An item is not guaranteed until the order is accepted by the website."),
+            ("Orders and collection", "Users are responsible for checking their order details before payment. Follow the collection instructions shown after a successful order and present the order's QR code or pickup code to authorised canteen staff."),
+            ("Payments", "Online payments are presented through Razorpay. An order is treated as paid only after the website verifies the payment with the payment provider."),
+            ("Cancellations and refunds", "Only orders that meet the website's cancellation eligibility rules may be cancelled. Eligible refunds are initiated through Razorpay; processing is subject to payment-provider and banking timelines. See the Cancellation & Refund Policy."),
+            ("Acceptable use", "Users must not misuse the website, attempt unauthorised access, interfere with other users' orders or submit false information."),
+            ("Support", "For order-related assistance, contact akilansmariappan@gmail.com or 6374863019.")
+        ]
+    )
+
+
+@app.route("/refund-policy")
+def public_refund_policy():
+    return render_template(
+        "public_page.html",
+        page_title="Cancellation and Refund Policy",
+        heading="Cancellation & Refund Policy",
+        intro="This policy describes how eligible order cancellations and refunds are handled on Smart Canteen.",
+        sections=[
+            ("Cancellation eligibility", "Cancellation is available only when an order meets the website's eligibility checks. In the current ordering flow, an order must be paid, not yet collected and still in the pending collection state. The cancellation option may not be available after staff have completed collection or changed the order status."),
+            ("How to request cancellation", "Where the cancellation option is available, use the cancellation option associated with the order. If you cannot access it or need assistance, contact support with your order details."),
+            ("Refund method", "For an eligible cancellation, the refund is initiated through Razorpay to the original payment method where supported. The refund is subject to Razorpay, the bank and the payment method provider."),
+            ("Refund timing and status", "Refund processing time depends on the payment provider and bank. The website may show a pending, processed or failed refund status. If a refund remains unresolved, contact support with the order reference and payment details; never share your UPI PIN, card PIN or password."),
+            ("Ineligible cancellations", "Orders that have already been collected, or that do not meet the website's cancellation checks, are not eligible for cancellation through the website. Contact the canteen for assistance if you believe an order status is incorrect."),
+            ("Contact", "Email akilansmariappan@gmail.com or call 6374863019 for cancellation and refund questions.")
+        ]
+    )
+
+
 # --------------------------------------------------
 # STUDENT HOME / BOOKINGS
 # --------------------------------------------------
 
-@app.route("/")
+@app.route("/home")
 @login_required
 def home():
     conn = get_connection()
