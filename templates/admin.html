@@ -7,6 +7,8 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Smart Canteen | Admin Dashboard</title>
 
+    <link rel="preconnect" href="https://unpkg.com" crossorigin>
+    <link rel="dns-prefetch" href="//unpkg.com">
     <script src="https://unpkg.com/html5-qrcode"></script>
 
     <style>
@@ -780,6 +782,10 @@
     let scannerBusy = false;
     let lastScannedText = "";
     let lastScannedAt = 0;
+    let qrScanner = null;
+    let qrScannerStarting = false;
+    let qrScannerRunning = false;
+    let qrScanPaused = false;
 
     const scanResult = document.getElementById("scan-result");
     const qrImageInput = document.getElementById("qr-image-upload");
@@ -826,6 +832,7 @@
         scannerBusy = true;
         lastScannedText = token;
         lastScannedAt = now;
+        let verificationSucceeded = false;
 
         setMessage(messageElement, "Checking QR code...", "warning");
 
@@ -857,6 +864,7 @@
                     ? result.order_id
                     : "verified";
 
+            verificationSucceeded = true;
             setMessage(
                 messageElement,
                 `Verified successfully! Order #${orderId}. You may hand over the food.`,
@@ -879,7 +887,14 @@
         } finally {
             setTimeout(() => {
                 scannerBusy = false;
-            }, 2000);
+
+                // Resume scanning after invalid/failed attempts. A successful
+                // collection reloads the page and must not restart the camera.
+                if (!verificationSucceeded) {
+                    qrScanPaused = false;
+                    startQrScanner();
+                }
+            }, 450);
         }
     }
 
@@ -981,27 +996,90 @@
         }
     });
 
-    if (typeof Html5QrcodeScanner !== "undefined") {
-        const scanner = new Html5QrcodeScanner(
-            "qr-reader",
-            {
-                fps: 10,
-                qrbox: {
-                    width: 220,
-                    height: 220
-                },
-                rememberLastUsedCamera: true
-            },
-            false
-        );
+    function startQrScanner() {
+        if (
+            qrScannerStarting ||
+            qrScannerRunning ||
+            qrScanPaused ||
+            scannerBusy
+        ) {
+            return;
+        }
 
-        scanner.render(
+        if (typeof Html5Qrcode === "undefined") {
+            setMessage(
+                scanResult,
+                "The QR scanner library could not load. Check your internet connection.",
+                "error"
+            );
+            return;
+        }
+
+        if (!qrScanner) {
+            qrScanner = new Html5Qrcode("qr-reader", {
+                verbose: false,
+                formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+                experimentalFeatures: {
+                    useBarCodeDetectorIfSupported: true
+                }
+            });
+        }
+
+        qrScannerStarting = true;
+        setMessage(scanResult, "Starting camera...", "warning");
+
+        qrScanner.start(
+            { facingMode: "environment" },
+            {
+                fps: 15,
+                qrbox: { width: 250, height: 250 },
+                aspectRatio: 1.0,
+                videoConstraints: {
+                    facingMode: { ideal: "environment" },
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 }
+                }
+            },
             decodedText => {
+                // Pause synchronously so another video frame cannot submit
+                // the same QR while the camera is stopping.
+                if (qrScanPaused || scannerBusy) return;
+                qrScanPaused = true;
+
+                qrScanner.stop()
+                    .catch(error => {
+                        console.debug("QR scanner stop:", error);
+                    })
+                    .finally(() => {
+                        qrScannerRunning = false;
+                    });
+
                 verifyQrToken(decodedText, scanResult);
             },
-            () => {}
-        );
+            () => {
+                // Per-frame "not found" callbacks are expected; avoid
+                // logging or updating the UI for every unsuccessful frame.
+            }
+        ).then(() => {
+            qrScannerRunning = true;
+            setMessage(scanResult, "Camera ready. Point it at the order QR code.", "success");
+        }).catch(error => {
+            qrScannerRunning = false;
+            qrScanPaused = false;
+            console.error("QR camera startup error:", error);
 
+            const message = error && error.name === "NotAllowedError"
+                ? "Camera permission was denied. Allow camera access and try again."
+                : "Could not start the camera. Check camera access and try again.";
+
+            setMessage(scanResult, message, "error");
+        }).finally(() => {
+            qrScannerStarting = false;
+        });
+    }
+
+    if (typeof Html5Qrcode !== "undefined") {
+        startQrScanner();
     } else {
         setMessage(
             scanResult,
