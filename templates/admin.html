@@ -1044,6 +1044,16 @@
                 // Pause synchronously so another video frame cannot submit
                 // the same QR while the camera is stopping.
                 if (qrScanPaused || scannerBusy) return;
+
+                const scannedToken = (decodedText || "").trim();
+                if (
+                    scannedToken &&
+                    scannedToken === lastScannedText &&
+                    Date.now() - lastScannedAt < 3000
+                ) {
+                    return;
+                }
+
                 qrScanPaused = true;
 
                 qrScanner.stop()
