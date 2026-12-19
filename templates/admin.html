@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -433,6 +432,29 @@
             }
         }
     </style>
+
+<style>
+  .akilantech-footer {
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 28px;
+    padding: 12px 16px;
+    border-top: 1px solid rgba(120, 132, 124, .10);
+    color: rgba(100, 112, 104, .42);
+    text-align: center;
+    font: 400 11px/1.5 Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    letter-spacing: .015em;
+  }
+  .akilantech-footer a {
+    color: inherit;
+    opacity: .72;
+    font-weight: 650;
+    text-decoration: none;
+    letter-spacing: .01em;
+  }
+  .akilantech-footer a:hover { opacity: 1; }
+</style>
+
 </head>
 
 <body>
@@ -489,13 +511,15 @@
                 required
             >
 
-            <input
-                type="text"
-                id="new-item-category"
-                placeholder="Category"
-                maxlength="40"
-                required
-            >
+            <select id="new-item-category" required aria-label="Food category">
+                <option value="" disabled selected>Select category</option>
+                <option value="Breakfast">Breakfast</option>
+                <option value="Lunch">Lunch</option>
+                <option value="Snacks">Snacks</option>
+                <option value="Drinks">Drinks</option>
+                <option value="Dinner">Dinner</option>
+                <option value="Desserts">Desserts</option>
+            </select>
 
             <input
                 type="number"
@@ -558,9 +582,9 @@
         <h2>Verify Student Order</h2>
 
         <p class="description">
-            Scan the QR code displayed by the student or upload a screenshot
-            of the order QR code. Only hand over food after successful
-            server verification.
+            Scan the QR code displayed by the student. For a faster scan,
+            use a well-lit screen and keep the full QR code inside the scan box.
+            Only hand over food after successful server verification.
         </p>
 
         <div class="scanner-layout">
@@ -580,38 +604,6 @@
                    aria-live="polite">
                     Scanner ready. Allow camera access to begin.
                 </p>
-            </div>
-
-            <div class="scanner-box">
-                <h3>Upload QR Screenshot</h3>
-                <p class="description">
-                    Choose a clear image containing the student's order QR.
-                    PNG and JPEG screenshots are supported.
-                </p>
-
-                <input
-                    type="file"
-                    id="qr-image-upload"
-                    class="upload-input"
-                    accept="image/*"
-                    aria-label="Upload order QR screenshot"
-                >
-
-                <button
-                    type="button"
-                    id="upload-scan-button"
-                    class="primary-button">
-                    Read and Verify QR
-                </button>
-
-                <p id="qr-upload-message"
-                   class="scan-result"
-                   role="status"
-                   aria-live="polite">
-                    Ready to scan an uploaded image.
-                </p>
-
-                <div id="qr-file-reader" class="hidden-reader"></div>
             </div>
 
         </div>
@@ -769,6 +761,39 @@
         </p>
     </section>
 
+    <section class="panel" id="cancelled-orders-history">
+        <h2>Cancelled Orders History</h2>
+        <p class="description">Cancelled orders are retained here for records and are excluded from active order management.</p>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Order ID</th>
+                        <th>Order Time</th>
+                        <th>Total</th>
+                        <th>Refund Status</th>
+                        <th>Refund Reference</th>
+                        <th>Gateway Note</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for order in cancelled_orders %}
+                    <tr>
+                        <td><strong>#{{ order['id'] }}</strong></td>
+                        <td>{{ order['created_at'] | default('—') }}</td>
+                        <td>₹{{ "%.2f"|format(order['total'] | default(0) | float) }}</td>
+                        <td><span class="status status-{{ order['refund_status'] | default('pending') }}">{{ (order['refund_status'] | default('pending')) | replace('_', ' ') }}</span></td>
+                        <td>{{ order['razorpay_refund_id'] | default('Not yet available', true) }}</td>
+                        <td>{{ order['refund_error'] | default('—', true) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" class="empty-state">No cancelled orders yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
     <p class="footer-note">
         Smart Canteen · Admin Dashboard
     </p>
@@ -780,6 +805,7 @@
         document.querySelector('meta[name="csrf-token"]')?.content;
 
     let scannerBusy = false;
+    let pickupCodeBusy = false;
     let lastScannedText = "";
     let lastScannedAt = 0;
     let qrScanner = null;
@@ -788,9 +814,6 @@
     let qrScanPaused = false;
 
     const scanResult = document.getElementById("scan-result");
-    const qrImageInput = document.getElementById("qr-image-upload");
-    const qrUploadMessage = document.getElementById("qr-upload-message");
-    const uploadScanButton = document.getElementById("upload-scan-button");
 
     function setMessage(element, message, type = "success") {
         element.textContent = message;
@@ -801,6 +824,125 @@
         } else if (type === "warning") {
             element.classList.add("warning");
         }
+    }
+
+    function showCollectedOrder(result, method) {
+        const previousModal = document.getElementById("collected-order-modal");
+        if (previousModal) previousModal.remove();
+
+        const style = document.createElement("style");
+        style.textContent = `
+            #collected-order-modal {
+                position: fixed; inset: 0; z-index: 99999;
+                display: flex; align-items: center; justify-content: center;
+                padding: 16px; background: rgba(15, 23, 42, .58);
+            }
+            #collected-order-modal .order-popup {
+                width: min(360px, 100%); max-height: 80vh; overflow-y: auto;
+                background: #fff; color: #1f2937; border-radius: 14px;
+                padding: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.25);
+            }
+            #collected-order-modal .popup-title {
+                margin: 0 0 5px; color: #176b3a; font-size: 18px;
+                font-weight: 800; text-align: center;
+            }
+            #collected-order-modal .popup-meta {
+                margin: 0 0 14px; color: #6b7280; font-size: 12px;
+                text-align: center;
+            }
+            #collected-order-modal .popup-items {
+                display: grid; gap: 7px; margin: 10px 0 14px;
+            }
+            #collected-order-modal .popup-item {
+                display: flex; justify-content: space-between; gap: 12px;
+                padding: 9px 10px; border-radius: 8px; background: #f0f7f1;
+                font-size: 14px;
+            }
+            #collected-order-modal .popup-item-name {
+                font-weight: 800; color: #173b25; overflow-wrap: anywhere;
+            }
+            #collected-order-modal .popup-quantity {
+                flex: 0 0 auto; font-size: 12px; font-weight: 700;
+                color: #176b3a;
+            }
+            #collected-order-modal .popup-total {
+                display: flex; justify-content: space-between;
+                padding-top: 11px; border-top: 1px solid #e1e8e2;
+                font-size: 14px; font-weight: 800;
+            }
+            #collected-order-modal .popup-close {
+                width: 100%; margin-top: 15px; padding: 10px;
+                border: 0; border-radius: 8px; background: #176b3a;
+                color: white; font-weight: 700; cursor: pointer;
+            }
+        `;
+        document.head.appendChild(style);
+
+        const overlay = document.createElement("div");
+        overlay.id = "collected-order-modal";
+        overlay.innerHTML = `
+            <section class="order-popup" role="dialog" aria-modal="true"
+                     aria-labelledby="collected-order-title">
+                <h2 class="popup-title" id="collected-order-title">Order verified</h2>
+                <p class="popup-meta"></p>
+                <div class="popup-items"></div>
+                <div class="popup-total"><span>Total</span><span class="popup-total-value"></span></div>
+                <button type="button" class="popup-close">Done</button>
+            </section>
+        `;
+
+        overlay.querySelector(".popup-meta").textContent =
+            `Order #${result.order_id} · ${method}`;
+
+        const itemsContainer = overlay.querySelector(".popup-items");
+        const items = Array.isArray(result.items) ? result.items : [];
+
+        if (items.length) {
+            items.forEach(item => {
+                const row = document.createElement("div");
+                row.className = "popup-item";
+
+                const name = document.createElement("span");
+                name.className = "popup-item-name";
+                name.textContent = item.name || "Food item";
+
+                const quantity = document.createElement("span");
+                quantity.className = "popup-quantity";
+                quantity.textContent = `× ${item.quantity || 0}`;
+
+                row.append(name, quantity);
+                itemsContainer.appendChild(row);
+            });
+        } else {
+            const empty = document.createElement("p");
+            empty.textContent = "Order items unavailable";
+            empty.className = "description";
+            itemsContainer.appendChild(empty);
+        }
+
+        overlay.querySelector(".popup-total-value").textContent =
+            `₹${Number(result.total || 0).toFixed(2)}`;
+
+        const closeOnEscape = event => {
+            if (event.key === "Escape") closeModal();
+        };
+        const closeModal = () => {
+            overlay.remove();
+            style.remove();
+            document.removeEventListener("keydown", closeOnEscape);
+
+            // Refresh the order list and today's statistics, and restart the
+            // camera so the next student can be verified straight away.
+            window.location.reload();
+        };
+        overlay.querySelector(".popup-close").addEventListener("click", closeModal);
+        overlay.addEventListener("click", event => {
+            if (event.target === overlay) closeModal();
+        });
+        document.addEventListener("keydown", closeOnEscape);
+
+        document.body.appendChild(overlay);
+        overlay.querySelector(".popup-close").focus();
     }
 
     async function verifyQrToken(decodedText, messageElement) {
@@ -871,9 +1013,8 @@
                 "success"
             );
 
-            setTimeout(() => {
-                window.location.reload();
-            }, 1800);
+            // The popup stays until staff press Done; closing it reloads the page.
+            showCollectedOrder(result, "QR scan");
 
         } catch (error) {
             console.error("QR verification error:", error);
@@ -888,8 +1029,9 @@
             setTimeout(() => {
                 scannerBusy = false;
 
-                // Resume scanning after invalid/failed attempts. A successful
-                // collection reloads the page and must not restart the camera.
+                // Resume scanning after invalid/failed attempts. After a
+                // successful collection the popup is shown; its Done button
+                // reloads the page, which restarts the camera.
                 if (!verificationSucceeded) {
                     qrScanPaused = false;
                     startQrScanner();
@@ -923,16 +1065,16 @@
             return;
         }
 
-        if (scannerBusy) {
+        if (pickupCodeBusy) {
             setMessage(
                 pickupCodeResult,
-                "Another verification is already in progress.",
+                "Pickup-code verification is already in progress.",
                 "warning"
             );
             return;
         }
 
-        scannerBusy = true;
+        pickupCodeBusy = true;
         verifyPickupCodeButton.disabled = true;
 
         setMessage(
@@ -972,12 +1114,8 @@
                 `Pickup code verified successfully! Order #${orderId}. You may hand over the food.`,
                 "success"
             );
-
+            showCollectedOrder(result, "Pickup code");
             pickupCodeInput.value = "";
-
-            setTimeout(() => {
-                window.location.reload();
-            }, 1800);
 
         } catch (error) {
             console.error("Pickup-code verification error:", error);
@@ -989,10 +1127,9 @@
             );
 
         } finally {
-            setTimeout(() => {
-                scannerBusy = false;
-                verifyPickupCodeButton.disabled = false;
-            }, 1800);
+            // Allow the next student to be verified immediately.
+            pickupCodeBusy = false;
+            verifyPickupCodeButton.disabled = false;
         }
     });
 
@@ -1097,86 +1234,6 @@
             "error"
         );
     }
-
-    uploadScanButton.addEventListener("click", async function () {
-        const file = qrImageInput.files && qrImageInput.files[0];
-
-        if (!file) {
-            setMessage(
-                qrUploadMessage,
-                "Choose a QR screenshot first.",
-                "warning"
-            );
-            return;
-        }
-
-        if (!file.type.startsWith("image/")) {
-            setMessage(
-                qrUploadMessage,
-                "Please select a valid image file.",
-                "error"
-            );
-            return;
-        }
-
-        if (typeof Html5Qrcode === "undefined") {
-            setMessage(
-                qrUploadMessage,
-                "The QR decoding library could not load.",
-                "error"
-            );
-            return;
-        }
-
-        let decoder = null;
-        uploadScanButton.disabled = true;
-
-        setMessage(
-            qrUploadMessage,
-            "Reading QR screenshot...",
-            "warning"
-        );
-
-        try {
-            decoder = new Html5Qrcode("qr-file-reader");
-
-            const decodedText = await decoder.scanFile(file, true);
-
-            if (!decodedText || !decodedText.trim()) {
-                throw new Error(
-                    "No QR code detected. Try a clearer screenshot."
-                );
-            }
-
-            setMessage(
-                qrUploadMessage,
-                "QR detected. Verifying the order...",
-                "warning"
-            );
-
-            await verifyQrToken(decodedText, qrUploadMessage);
-
-        } catch (error) {
-            console.error("QR screenshot decoding error:", error);
-
-            setMessage(
-                qrUploadMessage,
-                error.message || "Could not read this image.",
-                "error"
-            );
-
-        } finally {
-            if (decoder) {
-                try {
-                    await decoder.clear();
-                } catch (cleanupError) {
-                    console.warn("QR decoder cleanup:", cleanupError);
-                }
-            }
-
-            uploadScanButton.disabled = false;
-        }
-    });
 
 // ==========================================
 // MENU MANAGEMENT
@@ -1531,19 +1588,17 @@ loadMenuItems();
     statusFilter.addEventListener("change", filterOrders);
     paymentFilter.addEventListener("change", filterOrders);
 
-    // Show today's orders by default.
-    const today = new Date();
-
-    const localToday = [
-        today.getFullYear(),
-        String(today.getMonth() + 1).padStart(2, "0"),
-        String(today.getDate()).padStart(2, "0")
-    ].join("-");
-
-    dateFilter.value = localToday;
+    // Show all orders when the dashboard opens.
+    // Staff can choose a date manually when they need a daily view.
+    dateFilter.value = "";
     filterOrders();
 
 </script>
+
+
+<footer class="akilantech-footer" aria-label="Website credit">
+  Powered by <a href="https://akilantech.in" target="_blank" rel="noopener noreferrer">AkilanTech</a>
+</footer>
 
 </body>
 </html>
